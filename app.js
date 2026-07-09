@@ -744,12 +744,19 @@ function onWatch() {
   }
 }
 
+// Suelta el stream por completo para que el server libere la conexión (Live
+// Connections). Solo pausar NO basta: hay que quitar src + load() o la sesión
+// queda "fantasma" y bloquea al cliente en otro dispositivo.
+function releaseStream() {
+  destroyHls();
+  try { video.pause(); video.removeAttribute('src'); video.load(); } catch (e) {}
+}
+
 function stopPlayer() {
   stopWatch();
   hideControls();
   closeAv();
-  destroyHls();
-  video.pause(); video.removeAttribute('src'); video.load();
+  releaseStream();
   show('main');
   // Volver al último lugar (la tarjeta/episodio donde estabas), no al principio.
   if (state.lastFocus && state.lastFocus.offsetParent !== null) setFocus(state.lastFocus);
@@ -894,12 +901,18 @@ $('loginBtn').onclick = doLogin;
 $('pass').addEventListener('keydown', function (e) { if (e.keyCode === 13) doLogin(); });
 ['user', 'pass', 'loginBtn'].forEach(function (id) { $(id).classList.add('focusable'); });
 
-// Lifecycle webOS: al pasar a segundo plano (botón Home), pausar el video para
-// no dejar audio sonando — requisito de la QA Self-Check de LG.
+// Lifecycle: al pasar a segundo plano (botón Home) soltar el stream y volver al
+// menú — no solo pausar (pausar deja la conexión "activa" en el server y bloquea
+// otro dispositivo). stopPlayer guarda la posición (Continue Watching).
 document.addEventListener('visibilitychange', function () {
-  if (document.hidden && !$('player').classList.contains('hidden')) video.pause();
+  if (document.hidden && !$('player').classList.contains('hidden')) stopPlayer();
 });
 document.addEventListener('webOSRelaunch', function () { /* la app sigue donde estaba */ });
+
+// Al cerrar la pestaña/app con el video corriendo: soltar el stream para que el
+// server cierre la conexión de inmediato (si no, queda fantasma en Live Connections).
+window.addEventListener('pagehide', releaseStream);
+window.addEventListener('beforeunload', releaseStream);
 
 // ===== Boot =================================================================
 (function boot() {
