@@ -88,19 +88,26 @@ var getMovieCats = function () { return cats('get_vod_categories'); };
 var getSeriesCats = function () { return cats('get_series_categories'); };
 var getLiveCats = function () { return cats('get_live_categories'); };
 
-function getMovies(catId) {
-  return fetchJson(apiUrl('get_vod_streams', catId ? '&category_id=' + catId : '')).then(function (d) {
-    return (d || []).map(function (it) {
+function getMovies(catId, timeoutMs) {
+  // Sin catId = catálogo completo: se cachea (patrón Roku SearchTask) para que la 2ª búsqueda sea instantánea.
+  if (!catId && state.allMovies) return Promise.resolve(state.allMovies);
+  return fetchJson(apiUrl('get_vod_streams', catId ? '&category_id=' + catId : ''), timeoutMs).then(function (d) {
+    var list = (d || []).map(function (it) {
       return { id: String(it.stream_id), name: it.name || '', poster: it.stream_icon || '',
         ext: it.container_extension || 'mp4', rating: it.rating };
     });
+    if (!catId) state.allMovies = list;
+    return list;
   });
 }
-function getSeries(catId) {
-  return fetchJson(apiUrl('get_series', catId ? '&category_id=' + catId : '')).then(function (d) {
-    return (d || []).map(function (it) {
+function getSeries(catId, timeoutMs) {
+  if (!catId && state.allSeries) return Promise.resolve(state.allSeries);
+  return fetchJson(apiUrl('get_series', catId ? '&category_id=' + catId : ''), timeoutMs).then(function (d) {
+    var list = (d || []).map(function (it) {
       return { id: String(it.series_id), name: it.name || '', poster: it.cover || '', plot: it.plot, rating: it.rating };
     });
+    if (!catId) state.allSeries = list;
+    return list;
   });
 }
 function getChannels(catId) {
@@ -264,6 +271,7 @@ function doLogin() {
       return;
     }
     state.creds = { username: u, password: p };
+    state.allMovies = null; state.allSeries = null; // limpiar caché de catálogo por si cambió de cuenta
     setSession(state.creds);
     offerPinThen(enterMain); // ofrecer crear PIN como en Roku
   }).catch(function () { $('loginMsg').textContent = 'No se pudo conectar con el servidor.'; });
@@ -524,15 +532,25 @@ function renderSearch() {
 function runSearch() {
   var term = ($('q').value || '').trim().toLowerCase();
   if (term.length < 2) return;
-  var box = $('items'); box.innerHTML = '<p class="state">Buscando…</p>';
-  Promise.all([getMovies(), getSeries()]).then(function (res) {
-    var movies = res[0].filter(function (m) { return m.name.toLowerCase().indexOf(term) >= 0; });
-    var series = res[1].filter(function (s) { return s.name.toLowerCase().indexOf(term) >= 0; });
+  var box = $('items');
+  // El catálogo VOD son ~50 MB: la 1ª vez tarda en bajar (timeout largo, como Roku); luego queda cacheado e instantáneo.
+  var cached = state.allMovies && state.allSeries;
+  box.innerHTML = '<p class="state">' + (cached ? 'Buscando…' : 'Cargando catálogo… (solo la primera vez, puede tardar ~1 min)') + '</p>';
+  Promise.all([getMovies(null, 90000), getSeries(null, 60000)]).then(function (res) {
+    var seen = {};
+    var movies = res[0].filter(function (m) {
+      if (m.name.toLowerCase().indexOf(term) < 0) return false;
+      var k = 'm:' + m.name.toLowerCase(); if (seen[k]) return false; seen[k] = true; return true;
+    });
+    var series = res[1].filter(function (s) {
+      if (s.name.toLowerCase().indexOf(term) < 0) return false;
+      var k = 's:' + s.name.toLowerCase(); if (seen[k]) return false; seen[k] = true; return true;
+    });
     box.innerHTML = '';
     movies.slice(0, 30).forEach(function (m) { box.appendChild(card('movies', m)); });
     series.slice(0, 30).forEach(function (s) { box.appendChild(card('series', s)); });
     if (!box.children.length) box.innerHTML = '<p class="state">Sin resultados.</p>';
-  }).catch(function () { box.innerHTML = '<p class="state">Error en la búsqueda.</p>'; });
+  }).catch(function () { box.innerHTML = '<p class="state">No se pudo cargar el catálogo. Revisa tu conexión e inténtalo de nuevo.</p>'; });
 }
 
 // ===== Settings + Parental ==================================================
