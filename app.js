@@ -159,9 +159,11 @@ function show(id) { ['login', 'main', 'player'].forEach(function (s) { $(s).clas
 // Si hay un overlay abierto (PIN, cajón de categorías, controles del reproductor)
 // la navegación se queda atrapada dentro de él.
 function activeScope() {
+  if (!$('ccModal').classList.contains('hidden')) return $('ccModal');
   if (!$('expModal').classList.contains('hidden')) return $('expModal');
   if (!$('confirmModal').classList.contains('hidden')) return $('confirmModal');
   if (!$('pinModal').classList.contains('hidden')) return $('pinModal');
+  if (!$('accPanel').classList.contains('hidden')) return $('accPanel');
   if (!$('avPanel').classList.contains('hidden')) return $('avPanel');
   if (!$('drawer').classList.contains('hidden')) return $('drawer');
   if (!$('player').classList.contains('hidden') && !$('controls').classList.contains('hidden')) return $('controls');
@@ -208,17 +210,27 @@ document.addEventListener('keydown', function (e) {
   // --- Reproductor: el control remoto maneja barra/seek/play ---
   if (!$('player').classList.contains('hidden')) {
     var avOpen = !$('avPanel').classList.contains('hidden');
+    var accOpen = !$('accPanel').classList.contains('hidden');
+    var ccOpen = !$('ccModal').classList.contains('hidden');
     if (k === KEY_BACK || k === 461 || k === 27 || (k === 8 && e.target.tagName !== 'INPUT')) {
-      if (avOpen) closeAv(); else stopPlayer();
+      if (ccOpen) $('ccCancel').click();
+      else if (accOpen) closeAcc();
+      else if (avOpen) closeAv();
+      else stopPlayer();
       e.preventDefault(); return;
     }
     // Teclas multimedia del control (códigos VK estándar)
     if (k === 10252 || k === 415 || k === 19) { togglePlay(); bumpControls(); e.preventDefault(); return; } // playpause/play/pausa
     if (k === 413) { stopPlayer(); e.preventDefault(); return; } // stop
-    if (avOpen) { // navegar el panel audio/subtítulos
+    if (avOpen || accOpen || ccOpen) { // navegar el panel/modal abierto
       if (k === 37) move('left'); else if (k === 39) move('right');
       else if (k === 38) move('up'); else if (k === 40) move('down');
-      else if (k === 13) { var af = currentFocus(); if (af) af.click(); }
+      else if (k === 13) {
+        var af = currentFocus();
+        if (af && af.tagName === 'INPUT') move('down'); // del input al botón Guardar
+        else if (af) af.click();
+      }
+      else return; // letras del teclado hacia el input (crear categoría)
       e.preventDefault(); return;
     }
     // En vivo: ARRIBA/ABAJO = canal siguiente/anterior (con o sin barra visible)
@@ -244,6 +256,7 @@ document.addEventListener('keydown', function (e) {
 });
 
 function goBack() {
+  if (!$('ccModal').classList.contains('hidden')) { $('ccCancel').click(); return; }
   if (!$('expModal').classList.contains('hidden')) { closeExpiry(); return; }
   if (!$('confirmModal').classList.contains('hidden')) { $('confirmNo').click(); return; }
   if (!$('drawer').classList.contains('hidden')) { closeDrawer(); return; }
@@ -333,6 +346,46 @@ function closeExpiry() {
   refocus();
 }
 
+// ===== Categorías personalizadas de canales (igual que Roku b63) =============
+// El cliente crea sus categorías (p.ej. "Infantil") y les agrega canales con el
+// botón + del reproductor. localStorage 'flixnet.custcats':
+// [{ n: nombre, ch: [{id,name,logo}] }] — la más nueva primero.
+var CC_KEY = 'flixnet.custcats';
+function ccList() { try { return JSON.parse(localStorage.getItem(CC_KEY)) || []; } catch (e) { return []; } }
+function ccSave(l) { localStorage.setItem(CC_KEY, JSON.stringify(l)); }
+function ccFind(name) {
+  var l = ccList(), n = name.toLowerCase();
+  for (var i = 0; i < l.length; i++) if (l[i].n.toLowerCase() === n) return i;
+  return -1;
+}
+function ccCreate(name) { ccSave([{ n: name, ch: [] }].concat(ccList())); }
+function ccHas(cat, id) { return cat.ch.some(function (c) { return c.id === id; }); }
+// Agrega el canal a la categoría idx; si ya estaba, lo quita (toggle).
+function ccToggle(idx, ch) {
+  var l = ccList();
+  if (idx < 0 || idx >= l.length) return;
+  var out = l[idx].ch.filter(function (c) { return c.id !== ch.id; });
+  if (out.length === l[idx].ch.length) out.push(ch);
+  l[idx].ch = out;
+  ccSave(l);
+}
+
+// Modal para nombrar una categoría nueva. cb(nombre) o cb(null) si cancela.
+function promptNewCat(cb) {
+  var m = $('ccModal'); $('ccMsg').textContent = ''; $('ccInput').value = '';
+  m.classList.remove('hidden');
+  function close(v) { m.classList.add('hidden'); $('ccSave').onclick = null; $('ccCancel').onclick = null; cb(v); }
+  $('ccSave').onclick = function () {
+    var nm = ($('ccInput').value || '').trim();
+    if (!nm) { $('ccMsg').textContent = 'Escribe un nombre.'; return; }
+    if (ccFind(nm) >= 0) { $('ccMsg').textContent = 'Ya existe esa categoría.'; return; }
+    ccCreate(nm); close(nm);
+  };
+  $('ccCancel').onclick = function () { close(null); };
+  setFocus($('ccInput'));
+}
+
+
 // ===== Main / tabs ==========================================================
 function enterMain() {
   show('main');
@@ -389,6 +442,24 @@ function renderCatScreen(view) {
 
 function openDrawer(view) {
   var box = $('catlist'); box.innerHTML = '';
+  if (view === 'live') {
+    // Canales: "+ Crear categoría" SIEMPRE primero, luego las del cliente.
+    var nb = document.createElement('button');
+    nb.className = 'catrow focusable';
+    nb.textContent = '+ Crear categoría';
+    nb.onclick = function () {
+      closeDrawer();
+      promptNewCat(function () { openDrawer(view); });
+    };
+    box.appendChild(nb);
+    ccList().forEach(function (c) {
+      var b = document.createElement('button');
+      b.className = 'catrow focusable' + ('cc:' + c.n === state.selCat ? ' active' : '');
+      b.textContent = c.n;
+      b.onclick = function () { pickCustomCat(view, c.n); };
+      box.appendChild(b);
+    });
+  }
   state.tabCats.forEach(function (c) {
     var lock = (hasPin() && isAdultName(c.name) && !state.unlocked[c.id]) ? '  🔒' : '';
     var b = document.createElement('button');
@@ -415,6 +486,23 @@ function pickCat(view, id) {
   $('catName').textContent = catNameById(id);
   closeDrawer();
   loadItems(view, id);
+}
+
+// Categoría personalizada: canales guardados en localStorage, sin red.
+function pickCustomCat(view, name) {
+  state.selCat = 'cc:' + name;
+  $('catName').textContent = name;
+  closeDrawer();
+  var box = $('items'); if (!box) return;
+  var i = ccFind(name);
+  var chans = i >= 0 ? ccList()[i].ch : [];
+  state.liveItems = chans; // el zapping queda SOLO entre estos canales
+  box.innerHTML = '';
+  if (!chans.length) {
+    box.innerHTML = '<p class="state">Esta categoría está vacía. Reproduce un canal y agrégalo con el botón + del reproductor.</p>';
+    return;
+  }
+  chans.forEach(function (it) { box.appendChild(card(view, it)); });
 }
 
 function loadItems(view, catId) {
@@ -671,6 +759,7 @@ function playUrl(url, title, isLive, chId) {
   // Barra según contenido: en vivo los ±10s no aplican → canal anterior/siguiente
   $('btnBack10').textContent = isLive ? '|◀ Canal' : '« 10s';
   $('btnFwd10').textContent = isLive ? 'Canal ▶|' : '10s »';
+  $('btnAddCat').style.display = isLive ? '' : 'none'; // "+" solo en canales en vivo
   loadSource(url);
   startWatch(); // vigilante de reconexión (igual que Roku b58)
   showControls();
@@ -755,6 +844,7 @@ function releaseStream() {
 function stopPlayer() {
   stopWatch();
   hideControls();
+  closeAcc();
   closeAv();
   releaseStream();
   show('main');
@@ -875,6 +965,50 @@ function closeAv() {
   showControls();
 }
 
+// --- Recuadro "Agregar a categoría" (el canal SIGUE reproduciendo) ---
+// El canal que suena (para guardarlo): el actual de la lista de zapping.
+function currentChannel() {
+  var l = state.zapList || [];
+  var ch = state.zapIdx >= 0 ? l[state.zapIdx] : null;
+  return ch ? { id: ch.id, name: ch.name, logo: ch.logo || '' } : null;
+}
+function renderAcc() {
+  var box = $('accList'); box.innerHTML = '';
+  var ch = currentChannel(); if (!ch) return;
+  ccList().forEach(function (c, i) {
+    var has = ccHas(c, ch.id);
+    var b = document.createElement('button');
+    b.className = 'avitem focusable' + (has ? ' sel' : '');
+    b.textContent = (has ? '\u2713 ' : '') + c.n;
+    b.onclick = function () { ccToggle(i, ch); renderAcc(); setFocus(box.children[i]); };
+    box.appendChild(b);
+  });
+  var nb = document.createElement('button');
+  nb.className = 'avitem focusable';
+  nb.textContent = '+ Crear categoría';
+  nb.onclick = function () {
+    promptNewCat(function (nm) {
+      if (nm) ccToggle(0, ch); // la nueva queda al inicio: agregar el canal que suena
+      renderAcc();
+      var els = visibleFocusables(); if (els.length) setFocus(els[0]);
+    });
+  };
+  box.appendChild(nb);
+}
+function openAcc() {
+  if (!video._isLive || !currentChannel()) return;
+  if (ctrlTimer) { clearTimeout(ctrlTimer); ctrlTimer = null; }
+  renderAcc();
+  $('accPanel').classList.remove('hidden');
+  var els = visibleFocusables(); if (els.length) setFocus(els[0]);
+}
+function closeAcc() {
+  if ($('accPanel').classList.contains('hidden')) return;
+  $('accPanel').classList.add('hidden');
+  showControls();
+}
+
+
 // Click en los botones de la barra (sirve también para el puntero Magic Remote)
 Array.prototype.forEach.call(document.querySelectorAll('#controls .cbtn'), function (b) {
   b.onclick = function () {
@@ -884,6 +1018,7 @@ Array.prototype.forEach.call(document.querySelectorAll('#controls .cbtn'), funct
     else if (a === 'fwd10') { if (video._isLive) zapChannel(1); else seekRelative(10); }
     else if (a === 'back10') { if (video._isLive) zapChannel(-1); else seekRelative(-10); }
     else if (a === 'av') openAv();
+    else if (a === 'addcat') openAcc();
   };
 });
 

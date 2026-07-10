@@ -47,6 +47,7 @@
         <button class="cbtn focusable" data-act="play" id="playPause">⏸</button>
         <button class="cbtn focusable" data-act="fwd10" id="btnFwd10">10s »</button>
         <button class="cbtn focusable" data-act="av">🗨 Audio / Subtítulos</button>
+        <button class="cbtn focusable" data-act="addcat" id="btnAddCat" style="display:none" title="Agregar a categoría">＋</button>
         <span id="ptime" class="ptime">0:00</span>
       </div>
     </div>
@@ -55,6 +56,12 @@
       <div class="avbox">
         <div class="avcol"><h3>Audio</h3><div id="avAudio"></div></div>
         <div class="avcol"><h3>Subtítulos</h3><div id="avSubs"></div></div>
+      </div>
+    </div>
+    <!-- Recuadro "Agregar a categoría" (canales en vivo; el video sigue) -->
+    <div id="accPanel" class="avpanel hidden">
+      <div class="avbox">
+        <div class="avcol"><h3>Agregar a categoría</h3><div id="accList"></div></div>
       </div>
     </div>
   </section>
@@ -88,6 +95,19 @@
         style="width:220px; height:220px; display:block; margin:12px auto; border-radius:10px">
       <div class="confirm-row">
         <button id="expOk" class="btn primary focusable">Entendido</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CREAR CATEGORÍA (nombre) -->
+  <div id="ccModal" class="modal hidden">
+    <div class="modal-box">
+      <h2>Nueva categoría</h2>
+      <input id="ccInput" class="field focusable" type="text" maxlength="30" placeholder="Nombre (ej. Infantil)" autocomplete="off">
+      <p id="ccMsg" class="msg"></p>
+      <div class="confirm-row">
+        <button id="ccCancel" class="btn focusable confirm-no">Cancelar</button>
+        <button id="ccSave" class="btn primary focusable">Guardar</button>
       </div>
     </div>
   </div>
