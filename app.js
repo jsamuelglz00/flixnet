@@ -159,6 +159,7 @@ function show(id) { ['login', 'main', 'player'].forEach(function (s) { $(s).clas
 // Si hay un overlay abierto (PIN, cajón de categorías, controles del reproductor)
 // la navegación se queda atrapada dentro de él.
 function activeScope() {
+  if (!$('linkModal').classList.contains('hidden')) return $('linkModal');
   if (!$('ccModal').classList.contains('hidden')) return $('ccModal');
   if (!$('expModal').classList.contains('hidden')) return $('expModal');
   if (!$('confirmModal').classList.contains('hidden')) return $('confirmModal');
@@ -256,6 +257,7 @@ document.addEventListener('keydown', function (e) {
 });
 
 function goBack() {
+  if (!$('linkModal').classList.contains('hidden')) { $('linkCancel').click(); return; }
   if (!$('ccModal').classList.contains('hidden')) { $('ccCancel').click(); return; }
   if (!$('expModal').classList.contains('hidden')) { closeExpiry(); return; }
   if (!$('confirmModal').classList.contains('hidden')) { $('confirmNo').click(); return; }
@@ -385,6 +387,22 @@ function promptNewCat(cb) {
   setFocus($('ccInput'));
 }
 
+
+// Reproducir por link (igual que Roku b64): abre un recuadro, se pega el enlace
+// directo de un video y se reproduce. NO extrae video de páginas web.
+function promptLink() {
+  var m = $('linkModal'); $('linkMsg').textContent = ''; $('linkInput').value = '';
+  m.classList.remove('hidden');
+  function close() { m.classList.add('hidden'); $('linkPlay').onclick = null; $('linkCancel').onclick = null; refocus(); }
+  $('linkPlay').onclick = function () {
+    var u = ($('linkInput').value || '').trim();
+    if (!u) { $('linkMsg').textContent = 'Pega un enlace.'; return; }
+    m.classList.add('hidden'); $('linkPlay').onclick = null; $('linkCancel').onclick = null;
+    playUrl(u, 'Reproduciendo link', false);
+  };
+  $('linkCancel').onclick = function () { close(); };
+  setFocus($('linkInput'));
+}
 
 // ===== Main / tabs ==========================================================
 function enterMain() {
@@ -649,6 +667,9 @@ function renderSettings() {
   var pinLabel = hasPin() ? 'Quitar PIN' : 'Activar PIN';
   content.innerHTML =
     '<div class="settings">' +
+    '<h3>Reproducir</h3>' +
+    '<div class="row focusable" id="playLinkRow"><span>Reproducir por link</span><span style="color:var(--accent)">›</span></div>' +
+    '<p class="hint" style="text-align:left">Pega el enlace directo de un video (.m3u8, .mp4…) para reproducirlo.</p>' +
     '<h3>Control parental</h3>' +
     '<div class="row focusable" id="pinRow"><span>' + pinLabel + '</span><span style="color:var(--accent)">›</span></div>' +
     '<p class="hint" style="text-align:left">' +
@@ -658,6 +679,7 @@ function renderSettings() {
     '<div class="row focusable" id="aboutRow"><span>Acerca de</span><span style="color:var(--accent)">›</span></div>' +
     '<div class="row focusable" id="logoutRow"><span>Cerrar sesión</span><span style="color:var(--accent)">›</span></div>' +
     '</div>';
+  $('playLinkRow').onclick = promptLink;
   $('pinRow').onclick = function () {
     if (hasPin()) { askPin('Introduce tu PIN para quitarlo', function () { localStorage.removeItem(PIN_KEY); renderSettings(); }); }
     else { askNewPin(); }
