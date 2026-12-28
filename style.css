@@ -1,6 +1,6 @@
-@font-face { font-family: 'Netflix Sans'; font-weight: 400; src: url('assets/fonts/NetflixSans-Regular.ttf'); }
-@font-face { font-family: 'Netflix Sans'; font-weight: 500; src: url('assets/fonts/NetflixSans-Medium.ttf'); }
-@font-face { font-family: 'Netflix Sans'; font-weight: 700; src: url('assets/fonts/NetflixSans-Bold.ttf'); }
+@font-face { font-family: 'Inter'; font-weight: 400; src: url('assets/fonts/Inter-400.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-weight: 500; src: url('assets/fonts/Inter-500.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-weight: 700; src: url('assets/fonts/Inter-700.woff2') format('woff2'); }
 
 :root {
   --bg: #000; --card: #181818; --cardHi: #232323;
@@ -9,7 +9,7 @@
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { width: 1280px; height: 720px; overflow: hidden; background: var(--bg); }
-body { font-family: 'Netflix Sans', Arial, sans-serif; color: var(--text); -webkit-user-select: none; user-select: none; }
+body { font-family: 'Inter', Arial, sans-serif; color: var(--text); -webkit-user-select: none; user-select: none; }
 .hidden { display: none !important; }
 .screen { position: absolute; inset: 0; }
 
@@ -18,7 +18,7 @@ body { font-family: 'Netflix Sans', Arial, sans-serif; color: var(--text); -webk
 .focusable.focus { box-shadow: 0 0 0 4px var(--accent); border-radius: 8px; transform: scale(1.04); transition: transform .08s; z-index: 5; }
 
 /* ---- LOGIN ---- */
-#login { background: #000 url('assets/login-bg.jpg') center/cover; display: flex; align-items: center; justify-content: center; }
+#login { background: #000 url('assets/fondo.jpg') center/cover; display: flex; align-items: center; justify-content: center; }
 #login::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.65), rgba(0,0,0,.9)); }
 .login-card { position: relative; width: 460px; background: rgba(0,0,0,.72); border: 1px solid #2a2a2a; border-radius: 16px; padding: 40px; }
 .login-logo { height: 56px; display: block; margin: 0 auto 18px; }
